@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voz a Texto - Transcripción Pro</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+
+<body>
+    <div class="main-card">
+        <header>
+            <div id="mic-container" class="icon-container">
+                <i class="fas fa-microphone"></i>
+            </div>
+            <h1>Voz a Texto</h1>
+            <p class="subtitle">Transcripción de audio en tiempo real</p>
+        </header>
+
+        <div id="status-bar" class="status-bar hidden">
+            <span id="status-icon"><i class="fas fa-circle-notch fa-spin"></i></span>
+            <span id="status-text">Listo</span>
+        </div>
+
+        <div class="controls-row">
+            <button id="start-btn" class="btn btn-primary">
+                <i class="fas fa-microphone"></i> Iniciar
+            </button>
+            <button id="stop-btn" class="btn btn-dark" disabled>
+                <i class="fas fa-stop"></i> Detener
+            </button>
+        </div>
+
+        <div class="textarea-container">
+            <textarea id="output-text" placeholder="Tu texto aparecerá aquí..." readonly></textarea>
+        </div>
+
+        <div class="actions-row">
+            <button id="copy-btn" class="btn btn-secondary">
+                <i class="fas fa-copy"></i> Copiar
+            </button>
+            <button id="clear-btn" class="btn btn-secondary">
+                <i class="fas fa-trash-alt"></i> Limpiar
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const startBtn = document.getElementById('start-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const copyBtn = document.getElementById('copy-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const outputText = document.getElementById('output-text');
+        const statusBar = document.getElementById('status-bar');
+        const statusText = document.getElementById('status-text');
+        const statusIcon = document.getElementById('status-icon');
+        const micContainer = document.getElementById('mic-container');
+
+        let recognition;
+
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.lang = 'es-ES';
+            recognition.continuous = true;
+            recognition.interimResults = true;
+
+            recognition.onstart = () => {
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                stopBtn.classList.add('recording-ready');
+                micContainer.classList.add('active');
+
+                showStatus('Escuchando audio...', 'active');
+            };
+
+            recognition.onresult = (event) => {
+                let finalTranscript = '';
+                let isInterim = false;
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        isInterim = true;
+                    }
+                }
+
+                if (isInterim) {
+                    showStatus('Transcribiendo...', 'processing');
+                } else {
+                    showStatus('Escuchando...', 'active');
+                }
+
+                if (finalTranscript) {
+                    outputText.value += finalTranscript + ' ';
+                    outputText.scrollTop = outputText.scrollHeight;
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Error de reconocimiento:', event.error);
+                if (event.error === 'no-speech') {
+                    showStatus('No se detectó ninguna voz', 'danger');
+                } else {
+                    showStatus('Error: ' + event.error, 'danger');
+                }
+                resetUI();
+            };
+
+            recognition.onend = () => {
+                if (!startBtn.disabled) {
+                    resetUI();
+                }
+            };
+        } else {
+            showStatus('El navegador no soporta reconocimiento de voz', 'danger');
+            startBtn.disabled = true;
+        }
+
+        function resetUI() {
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            stopBtn.classList.remove('recording-ready');
+            micContainer.classList.remove('active');
+            statusBar.classList.add('hidden');
+        }
+
+        function showStatus(message, type) {
+            statusText.innerText = message;
+            statusBar.className = `status-bar ${type}`;
+            statusBar.classList.remove('hidden');
+
+            if (type === 'active') {
+                statusIcon.innerHTML = '<i class="fas fa-dot-circle pulse-red"></i>';
+            } else if (type === 'processing') {
+                statusIcon.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            } else if (type === 'danger') {
+                statusIcon.innerHTML = '<i class="fas fa-exclamation-triangle"></i>';
+            } else {
+                statusIcon.innerHTML = '<i class="fas fa-check-circle"></i>';
+            }
+        }
+
+        startBtn.addEventListener('click', () => {
+            if (recognition) {
+                recognition.start();
+                outputText.placeholder = "Escuchando...";
+            }
+        });
+
+        stopBtn.addEventListener('click', () => {
+            if (recognition) {
+                recognition.stop();
+                resetUI();
+                outputText.placeholder = "Tu texto aparecerá aquí...";
+            }
+        });
+
+        copyBtn.addEventListener('click', () => {
+            outputText.select();
+            document.execCommand('copy');
+            const originalText = copyBtn.innerHTML;
+            copyBtn.innerHTML = '<i class="fas fa-check"></i> ¡Copiado!';
+            setTimeout(() => copyBtn.innerHTML = originalText, 2000);
+        });
+
+        clearBtn.addEventListener('click', () => {
+            outputText.value = '';
+            statusBar.classList.add('hidden');
+        });
+    </script>
+</body>
+
+</html>
